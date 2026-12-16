@@ -2,7 +2,20 @@ export type HistoryMessage = {
   id: string
   role: 'user' | 'assistant'
   content: string
+  emotion?: Emotion
 }
+
+/** Avatar expression reported by the backend, independent of the text. */
+export type Emotion =
+  | 'neutral'
+  | 'warm'
+  | 'happy'
+  | 'playful'
+  | 'shy'
+  | 'sad'
+  | 'concerned'
+  | 'angry'
+  | 'thinking'
 
 export type HistoryResponse = {
   sessionId: string
@@ -10,10 +23,17 @@ export type HistoryResponse = {
   messages: HistoryMessage[]
 }
 
+/** Thrown when the server rejects the session cookie, so callers can re-auth. */
+export class UnauthorizedError extends Error {}
+
 export async function fetchHistory(sessionId: string): Promise<HistoryResponse> {
   const res = await fetch(`/api/v1/sessions/${sessionId}/messages`, {
     headers: { Accept: 'application/json' },
+    credentials: 'include',
   })
+  if (res.status === 401) {
+    throw new UnauthorizedError('Your session expired. Please sign in again.')
+  }
   if (!res.ok) {
     throw new Error(`History request failed (${res.status})`)
   }
@@ -24,6 +44,7 @@ export async function fetchHistory(sessionId: string): Promise<HistoryResponse> 
         id: String(m.id ?? ''),
         role: m.role === 'assistant' ? 'assistant' : 'user',
         content: String(m.content ?? ''),
+        emotion: typeof m.emotion === 'string' ? (m.emotion as Emotion) : undefined,
       }))
     : []
 
@@ -37,7 +58,7 @@ export async function fetchHistory(sessionId: string): Promise<HistoryResponse> 
 export type ChatEvent =
   | { type: 'meta'; sessionId: string; messageId: string }
   | { type: 'delta'; text: string }
-  | { type: 'done'; status: string }
+  | { type: 'done'; status: string; emotion: Emotion }
   | { type: 'error'; message: string }
 
 type StreamChatArgs = {
@@ -61,11 +82,15 @@ export async function streamChat({ sessionId, message, mode, signal, onEvent }: 
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
+    credentials: 'include',
     body: JSON.stringify({ session_id: sessionId ?? '', message, mode }),
     signal,
   })
 
   if (!res.ok) {
+    if (res.status === 401) {
+      throw new UnauthorizedError('Your session expired. Please sign in again.')
+    }
     let detail = ''
     try {
       const body = await res.json()
@@ -131,7 +156,11 @@ function parseFrame(raw: string): ChatEvent | null {
     case 'delta':
       return { type: 'delta', text: String(payload.text ?? '') }
     case 'done':
-      return { type: 'done', status: String(payload.status ?? 'complete') }
+      return {
+        type: 'done',
+        status: String(payload.status ?? 'complete'),
+        emotion: (typeof payload.emotion === 'string' ? payload.emotion : 'neutral') as Emotion,
+      }
     case 'error':
       return { type: 'error', message: String(payload.message ?? 'Generation failed') }
     default:

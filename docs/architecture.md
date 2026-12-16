@@ -1105,6 +1105,8 @@ The initial API will need endpoints covering:
 
 - GET /api/v1/characters
 - GET /api/v1/characters/{id}
+- GET /api/v1/catalog — the trait and dynamic slugs accepted by PUT
+  /api/v1/relationship, so the frontend never hardcodes the catalog.
 
 ## Relationship
 

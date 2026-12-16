@@ -21,6 +21,10 @@ type Config struct {
 	MaxMessageRunes int
 	HistoryLimit    int
 	AutoMigrate     bool
+	SessionTTL      time.Duration
+	CookieName      string
+	CookieSecure    bool
+	CORSOrigins     []string
 }
 
 func Load() (Config, error) {
@@ -39,6 +43,10 @@ func Load() (Config, error) {
 		MaxMessageRunes: envInt("MAX_MESSAGE_RUNES", 4000),
 		HistoryLimit:    envInt("HISTORY_LIMIT", 40),
 		AutoMigrate:     envBool("AUTO_MIGRATE", true),
+		SessionTTL:      envDuration("SESSION_TTL", 720*time.Hour),
+		CookieName:      env("COOKIE_NAME", "mykonjo_session"),
+		CookieSecure:    envBool("COOKIE_SECURE", false),
+		CORSOrigins:     envList("CORS_ORIGINS", []string{"http://localhost:5173", "http://127.0.0.1:5173"}),
 	}
 
 	if c.DatabaseURL == "" {
@@ -82,7 +90,8 @@ func loadDotEnv(path string) {
 	}
 }
 
-func env(key, fallback string) string {	if v := os.Getenv(key); v != "" {
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
 		return v
 	}
 	return fallback
@@ -122,4 +131,20 @@ func envDuration(key string, fallback time.Duration) time.Duration {
 		return fallback
 	}
 	return d
+}
+
+// envList reads a comma-separated list, trimming blanks. An unset or empty
+// value returns the fallback.
+func envList(key string, fallback []string) []string {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	out := make([]string, 0, 4)
+	for _, item := range strings.Split(v, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }

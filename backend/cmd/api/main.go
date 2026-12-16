@@ -17,6 +17,7 @@ import (
 	"github.com/pressly/goose/v3"
 
 	"mykonjo/backend/internal/ai"
+	"mykonjo/backend/internal/auth"
 	"mykonjo/backend/internal/config"
 	"mykonjo/backend/internal/httpapi"
 	"mykonjo/backend/internal/store"
@@ -75,7 +76,10 @@ func run(log *slog.Logger) error {
 		return fmt.Errorf("unsupported AI_PROVIDER %q (use mock, openai, or gemini)", cfg.AIProvider)
 	}
 
-	srv := httpapi.New(cfg, store.New(pool), provider, log)
+	st := store.New(pool)
+	authSvc := auth.New(st, cfg.SessionTTL)
+
+	srv := httpapi.New(cfg, st, provider, authSvc, log)
 	httpServer := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           srv.Routes(),
